@@ -114,7 +114,7 @@ AstrBot 群聊/私聊上下文分析插件：LLM 会话分析、系统状态监�
 
 ## 数据
 
-存储于 `plugin_data/astrbot_plugin_context_analyzer/`：
+通过 `StarTools.get_data_dir()` 存储于 `data/plugin_data/astrbot_plugin_context_analyzer/`：
 
 - `plugin_events.json`：插件事件日志（最近 `max_events` 条）
 - `plugin_snapshots.json`：插件状态快照（用于跨重启的变更检测）
