@@ -32,8 +32,9 @@ id_ed25519*
 .DS_Store
 Thumbs.db
 
-# 图表与图片缓存
+# 图表与图片缓存（保留商店图标 logo.png）
 *.png
+!logo.png
 *.jpg
 *.jpeg
 *.gif
