@@ -10,9 +10,9 @@ from datetime import datetime, timedelta
 
 from astrbot.api import AstrBotConfig, logger
 from astrbot.api.all import MessageChain, MessageEventResult
-from astrbot.api.event import filter, AstrMessageEvent
+from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.message_components import File, Image, Plain
-from astrbot.api.star import Context, Star, StarTools, register
+from astrbot.api.star import Context, Star, StarTools
 from astrbot.core.star.star import StarMetadata
 
 # 插件元数据
@@ -24,50 +24,302 @@ try:
 except ImportError:
     from hub_bridge import HUB_PROTOCOL_VERSION, emit_hub_event
 
-PLUGIN_VERSION = "1.6.1"
+PLUGIN_VERSION = "1.6.2"
 
 # ========== 内置中文情绪词典（积极 ≥80 词） ==========
 POSITIVE_WORDS: tuple[str, ...] = (
-    "开心", "高兴", "快乐", "愉快", "兴奋", "喜悦", "欢喜", "满意", "满足", "幸福",
-    "幸运", "美好", "美滋滋", "很棒", "真棒", "太棒", "点赞", "真赞", "厉害", "真厉害",
-    "优秀", "给力", "加油", "不错", "真不错", "好耶", "绝了", "真绝", "yyds", "666",
-    "真牛", "牛逼", "太牛", "真爽", "太爽", "惊艳", "惊喜", "喜欢", "爱了", "爱死",
-    "超爱", "感动", "暖心", "温暖", "温馨", "甜蜜", "笑死", "哈哈", "嘿嘿", "嘻嘻",
-    "哇塞", "妙啊", "精彩", "完美", "满分", "好评", "划算", "赚了", "中奖", "成功",
-    "胜利", "赢了", "搞定", "通过", "恢复", "好转", "提升", "增长", "进步", "顺利",
-    "好运", "棒棒哒", "可爱", "可可爱爱", "双赢", "爽歪歪", "冲鸭", "加油鸭", "太可爱", "好喜欢",
-    "真喜欢", "开心死", "高兴死", "快乐死", "幸福死", "真香", "宝藏",
+    "开心",
+    "高兴",
+    "快乐",
+    "愉快",
+    "兴奋",
+    "喜悦",
+    "欢喜",
+    "满意",
+    "满足",
+    "幸福",
+    "幸运",
+    "美好",
+    "美滋滋",
+    "很棒",
+    "真棒",
+    "太棒",
+    "点赞",
+    "真赞",
+    "厉害",
+    "真厉害",
+    "优秀",
+    "给力",
+    "加油",
+    "不错",
+    "真不错",
+    "好耶",
+    "绝了",
+    "真绝",
+    "yyds",
+    "666",
+    "真牛",
+    "牛逼",
+    "太牛",
+    "真爽",
+    "太爽",
+    "惊艳",
+    "惊喜",
+    "喜欢",
+    "爱了",
+    "爱死",
+    "超爱",
+    "感动",
+    "暖心",
+    "温暖",
+    "温馨",
+    "甜蜜",
+    "笑死",
+    "哈哈",
+    "嘿嘿",
+    "嘻嘻",
+    "哇塞",
+    "妙啊",
+    "精彩",
+    "完美",
+    "满分",
+    "好评",
+    "划算",
+    "赚了",
+    "中奖",
+    "成功",
+    "胜利",
+    "赢了",
+    "搞定",
+    "通过",
+    "恢复",
+    "好转",
+    "提升",
+    "增长",
+    "进步",
+    "顺利",
+    "好运",
+    "棒棒哒",
+    "可爱",
+    "可可爱爱",
+    "双赢",
+    "爽歪歪",
+    "冲鸭",
+    "加油鸭",
+    "太可爱",
+    "好喜欢",
+    "真喜欢",
+    "开心死",
+    "高兴死",
+    "快乐死",
+    "幸福死",
+    "真香",
+    "宝藏",
 )
 
 # ========== 内置中文情绪词典（消极 ≥80 词） ==========
 NEGATIVE_WORDS: tuple[str, ...] = (
-    "难过", "伤心", "悲伤", "痛苦", "绝望", "崩溃", "裂开", "无语", "烦死", "烦躁",
-    "焦虑", "担心", "害怕", "恐惧", "生气", "愤怒", "恼火", "讨厌", "恶心", "反感",
-    "失望", "沮丧", "郁闷", "憋屈", "委屈", "心塞", "扎心", "难受", "头疼", "好累",
-    "疲惫", "疲倦", "困死", "无聊", "没意思", "烦人", "垃圾", "太差", "差劲", "糟糕",
-    "完蛋", "失败", "输了", "亏了", "亏死", "后悔", "心疼", "心碎", "哭了", "呜呜",
-    "泪目", "想哭", "哭死", "心态崩", "破防", "emo", "自闭", "摆烂", "躺平", "咸鱼",
-    "社死", "尴尬", "丢人", "丢脸", "出丑", "被坑", "踩坑", "翻车", "炸了", "气死",
-    "气炸", "火大", "脑溢血", "想吐", "受不了", "扛不住", "顶不住", "撑不住", "放弃", "没救了",
-    "凉了", "凉凉", "白费", "白搭", "泡汤", "黄了", "吹了", "亏本", "赔钱", "被骗",
-    "上当", "崩溃了", "心累", "绝望死", "难受死", "恶心死",
+    "难过",
+    "伤心",
+    "悲伤",
+    "痛苦",
+    "绝望",
+    "崩溃",
+    "裂开",
+    "无语",
+    "烦死",
+    "烦躁",
+    "焦虑",
+    "担心",
+    "害怕",
+    "恐惧",
+    "生气",
+    "愤怒",
+    "恼火",
+    "讨厌",
+    "恶心",
+    "反感",
+    "失望",
+    "沮丧",
+    "郁闷",
+    "憋屈",
+    "委屈",
+    "心塞",
+    "扎心",
+    "难受",
+    "头疼",
+    "好累",
+    "疲惫",
+    "疲倦",
+    "困死",
+    "无聊",
+    "没意思",
+    "烦人",
+    "垃圾",
+    "太差",
+    "差劲",
+    "糟糕",
+    "完蛋",
+    "失败",
+    "输了",
+    "亏了",
+    "亏死",
+    "后悔",
+    "心疼",
+    "心碎",
+    "哭了",
+    "呜呜",
+    "泪目",
+    "想哭",
+    "哭死",
+    "心态崩",
+    "破防",
+    "emo",
+    "自闭",
+    "摆烂",
+    "躺平",
+    "咸鱼",
+    "社死",
+    "尴尬",
+    "丢人",
+    "丢脸",
+    "出丑",
+    "被坑",
+    "踩坑",
+    "翻车",
+    "炸了",
+    "气死",
+    "气炸",
+    "火大",
+    "脑溢血",
+    "想吐",
+    "受不了",
+    "扛不住",
+    "顶不住",
+    "撑不住",
+    "放弃",
+    "没救了",
+    "凉了",
+    "凉凉",
+    "白费",
+    "白搭",
+    "泡汤",
+    "黄了",
+    "吹了",
+    "亏本",
+    "赔钱",
+    "被骗",
+    "上当",
+    "崩溃了",
+    "心累",
+    "绝望死",
+    "难受死",
+    "恶心死",
 )
 
 # ========== 话题分析内置停用词表 ==========
 # 双字及以上停用词（精确过滤）
-STOP_WORDS: frozenset[str] = frozenset({
-    "我们", "你们", "他们", "她们", "它们", "这个", "那个", "这些", "那些",
-    "什么", "怎么", "为什么", "因为", "所以", "但是", "可是", "然后", "而且",
-    "或者", "如果", "虽然", "即使", "已经", "正在", "将要", "可以", "可能",
-    "应该", "必须", "一定", "非常", "就是", "还是", "只是", "不过", "并且",
-    "以及", "一下", "一点", "一个", "一种", "一天", "一会儿", "大家", "今天",
-    "明天", "昨天", "现在", "时候", "这样", "那样", "等等", "之类", "来说",
-    "而言", "关于", "对于", "通过", "进行", "没有", "不是", "还有", "其实",
-    "真的", "确实", "果然", "反正", "当然", "毕竟", "居然", "竟然", "到底",
-    "究竟", "稍微", "有点", "有些", "一直", "一起", "一般", "刚才", "刚刚",
-    "马上", "立刻", "突然", "忽然", "最终", "最后", "开始", "结束", "东西",
-    "事情", "问题", "情况", "觉得", "知道", "看到", "听到",
-})
+STOP_WORDS: frozenset[str] = frozenset(
+    {
+        "我们",
+        "你们",
+        "他们",
+        "她们",
+        "它们",
+        "这个",
+        "那个",
+        "这些",
+        "那些",
+        "什么",
+        "怎么",
+        "为什么",
+        "因为",
+        "所以",
+        "但是",
+        "可是",
+        "然后",
+        "而且",
+        "或者",
+        "如果",
+        "虽然",
+        "即使",
+        "已经",
+        "正在",
+        "将要",
+        "可以",
+        "可能",
+        "应该",
+        "必须",
+        "一定",
+        "非常",
+        "就是",
+        "还是",
+        "只是",
+        "不过",
+        "并且",
+        "以及",
+        "一下",
+        "一点",
+        "一个",
+        "一种",
+        "一天",
+        "一会儿",
+        "大家",
+        "今天",
+        "明天",
+        "昨天",
+        "现在",
+        "时候",
+        "这样",
+        "那样",
+        "等等",
+        "之类",
+        "来说",
+        "而言",
+        "关于",
+        "对于",
+        "通过",
+        "进行",
+        "没有",
+        "不是",
+        "还有",
+        "其实",
+        "真的",
+        "确实",
+        "果然",
+        "反正",
+        "当然",
+        "毕竟",
+        "居然",
+        "竟然",
+        "到底",
+        "究竟",
+        "稍微",
+        "有点",
+        "有些",
+        "一直",
+        "一起",
+        "一般",
+        "刚才",
+        "刚刚",
+        "马上",
+        "立刻",
+        "突然",
+        "忽然",
+        "最终",
+        "最后",
+        "开始",
+        "结束",
+        "东西",
+        "事情",
+        "问题",
+        "情况",
+        "觉得",
+        "知道",
+        "看到",
+        "听到",
+    }
+)
 # 单字停用字（用于双字词/多字词过滤规则）
 STOP_CHARS: frozenset[str] = frozenset(
     "的了吗呢啊吧呀哦嗯哈嘿诶哎哟哇嘛啦也都就是有在不没我你他她它"
@@ -84,7 +336,6 @@ SENTIMENT_POSITIVE_THRESHOLD = 0.05  # 情绪分数高于该值判为积极
 SENTIMENT_NEGATIVE_THRESHOLD = -0.05  # 情绪分数低于该值判为消极
 
 
-@register(PLUGIN_NAME, PLUGIN_AUTHOR, PLUGIN_DESC, PLUGIN_VERSION)
 class ContextAnalyzerPlugin(Star):
     HUB_PROTOCOL_VERSION = HUB_PROTOCOL_VERSION
     """LLM 上下文分析插件：分析会话状态、监控插件生命周期、查看系统状态"""
@@ -97,7 +348,9 @@ class ContextAnalyzerPlugin(Star):
             self.data_dir = os.path.abspath(str(StarTools.get_data_dir(PLUGIN_NAME)))
         except Exception:
             self.data_dir = os.path.join(
-                os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                os.path.dirname(
+                    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                ),
                 "plugin_data",
                 PLUGIN_NAME,
             )
@@ -110,9 +363,13 @@ class ContextAnalyzerPlugin(Star):
         )
         if os.path.isdir(_legacy_dir) and os.path.abspath(_legacy_dir) != self.data_dir:
             import shutil
+
             try:
                 for _fn in os.listdir(_legacy_dir):
-                    _sp, _dp = os.path.join(_legacy_dir, _fn), os.path.join(self.data_dir, _fn)
+                    _sp, _dp = (
+                        os.path.join(_legacy_dir, _fn),
+                        os.path.join(self.data_dir, _fn),
+                    )
                     if os.path.isfile(_sp) and not os.path.exists(_dp):
                         shutil.copy2(_sp, _dp)
             except Exception:
@@ -238,18 +495,18 @@ class ContextAnalyzerPlugin(Star):
         if seconds < 60:
             return f"{seconds:.1f}秒"
         elif seconds < 3600:
-            return f"{seconds/60:.1f}分钟"
+            return f"{seconds / 60:.1f}分钟"
         elif seconds < 86400:
-            return f"{seconds/3600:.1f}小时"
+            return f"{seconds / 3600:.1f}小时"
         else:
-            return f"{seconds/86400:.1f}天"
+            return f"{seconds / 86400:.1f}天"
 
     def _estimate_tokens(self, text: str) -> int:
         """估算文本的 token 数（粗略估算：中文 1 token/字，英文 0.75 token/词）"""
         if not text:
             return 0
         # 简单估算：中文字符数 * 1 + 英文单词数 * 0.75
-        chinese_chars = sum(1 for c in text if '\u4e00' <= c <= '\u9fff')
+        chinese_chars = sum(1 for c in text if "\u4e00" <= c <= "\u9fff")
         english_words = len([w for w in text.split() if w.isascii()])
         return chinese_chars + int(english_words * 0.75)
 
@@ -282,7 +539,9 @@ class ContextAnalyzerPlugin(Star):
         except Exception:
             return ""
 
-    async def _get_session_history(self, event: AstrMessageEvent) -> tuple[list[dict], str]:
+    async def _get_session_history(
+        self, event: AstrMessageEvent
+    ) -> tuple[list[dict], str]:
         """获取当前会话的消息历史，返回 (记录列表, 数据来源说明)。
 
         记录格式: [{"role": "user"/"assistant"/"system", "text": "..."}]
@@ -375,12 +634,14 @@ class ContextAnalyzerPlugin(Star):
             json.dump(data, f, ensure_ascii=False, indent=2)
         return path
 
-    async def _export_history(self, event: AstrMessageEvent) -> MessageEventResult | None:
+    async def _export_history(
+        self, event: AstrMessageEvent
+    ) -> MessageEventResult | None:
         """导出当前会话聊天记录为文件（管理员）；支持 /context export [json|csv] [条数]"""
         if not self._is_admin(event):
             return self._send_text(event, self._deny())
         fmt = "json"
-        fm = re.search(r"export\s+(json|csv)", event.message_str.strip(), re.I)
+        fm = re.search(r"export\s+(json|csv)", event.message_str.strip(), re.IGNORECASE)
         if fm:
             fmt = fm.group(1).lower()
         # 可选条数筛选：/context export json 50（导出最近 50 条）
@@ -402,7 +663,9 @@ class ContextAnalyzerPlugin(Star):
             await event.send(
                 MessageChain(
                     [
-                        Plain(f"📂 已导出 {len(history)}/{total} 条消息{tail}（来源: {source}）"),
+                        Plain(
+                            f"📂 已导出 {len(history)}/{total} 条消息{tail}（来源: {source}）"
+                        ),
                         File(name=name, file=path),
                     ]
                 )
@@ -410,7 +673,7 @@ class ContextAnalyzerPlugin(Star):
             return None
         except Exception as e:
             logger.error(f"导出聊天记录失败: {e}")
-            return self._send_text(event, f"❌ 导出失败: {str(e)}")
+            return self._send_text(event, f"❌ 导出失败: {e!s}")
 
     @staticmethod
     def _agg_events(events: list[dict], since: str) -> tuple[int, dict, list[dict]]:
@@ -437,10 +700,18 @@ class ContextAnalyzerPlugin(Star):
         if total == 0:
             lines = [f"📅 {label}", "昨天没有记录到任何插件事件。"]
         else:
-            lines = [f"📅 {label}", "━━━━━━━━━━━━━━━━━━━━━━", f"🔢 事件总数: {total} 条"]
+            lines = [
+                f"📅 {label}",
+                "━━━━━━━━━━━━━━━━━━━━━━",
+                f"🔢 事件总数: {total} 条",
+            ]
             type_zh = {
-                "loaded": "插件加载", "unloaded": "插件卸载", "error": "运行错误",
-                "new": "新增", "updated": "更新", "deleted": "删除",
+                "loaded": "插件加载",
+                "unloaded": "插件卸载",
+                "error": "运行错误",
+                "new": "新增",
+                "updated": "更新",
+                "deleted": "删除",
             }
             for t, n in sorted(by_type.items(), key=lambda x: -x[1]):
                 lines.append(f"  {type_zh.get(t, t)}: {n} 条")
@@ -448,7 +719,9 @@ class ContextAnalyzerPlugin(Star):
                 lines.append("")
                 lines.append(f"❌ 出错插件（{len(errors)} 个）:")
                 for e in errors[:8]:
-                    lines.append(f"  - {e.get('plugin', '?')}: {(e.get('details') or {}).get('error', '')[:40]}")
+                    lines.append(
+                        f"  - {e.get('plugin', '?')}: {(e.get('details') or {}).get('error', '')[:40]}"
+                    )
         # 附加：情绪分布 + 最近 7 天情绪趋势 + 今日话题 Top5（不影响原有内容）
         extra = self._build_daily_analysis_section(yesterday)
         if extra:
@@ -465,8 +738,12 @@ class ContextAnalyzerPlugin(Star):
             return f"📊 {label}\n近 7 天没有记录到任何插件事件。"
         lines = [f"📊 {label}", "━━━━━━━━━━━━━━━━━━━━━━", f"🔢 事件总数: {total} 条"]
         type_zh = {
-            "loaded": "插件加载", "unloaded": "插件卸载", "error": "运行错误",
-            "new": "新增", "updated": "更新", "deleted": "删除",
+            "loaded": "插件加载",
+            "unloaded": "插件卸载",
+            "error": "运行错误",
+            "new": "新增",
+            "updated": "更新",
+            "deleted": "删除",
         }
         for t, n in sorted(by_type.items(), key=lambda x: -x[1]):
             lines.append(f"  {type_zh.get(t, t)}: {n} 条")
@@ -474,7 +751,9 @@ class ContextAnalyzerPlugin(Star):
             lines.append("")
             lines.append(f"❌ 出错插件（{len(errors)} 个）:")
             for e in errors[:10]:
-                lines.append(f"  - {e.get('plugin', '?')}: {(e.get('details') or {}).get('error', '')[:40]}")
+                lines.append(
+                    f"  - {e.get('plugin', '?')}: {(e.get('details') or {}).get('error', '')[:40]}"
+                )
         return "\n".join(lines)
 
     async def _manual_daily(self, event: AstrMessageEvent) -> MessageEventResult | None:
@@ -483,7 +762,9 @@ class ContextAnalyzerPlugin(Star):
             return self._send_text(event, self._deny())
         return self._send_text(event, self._build_daily_report(self._plugin_events))
 
-    async def _manual_weekly(self, event: AstrMessageEvent) -> MessageEventResult | None:
+    async def _manual_weekly(
+        self, event: AstrMessageEvent
+    ) -> MessageEventResult | None:
         """手动生成周报（管理员）"""
         if not self._is_admin(event):
             return self._send_text(event, self._deny())
@@ -499,7 +780,12 @@ class ContextAnalyzerPlugin(Star):
         for umo in self._report_targets():
             try:
                 await self.context.send_message(umo, MessageChain([Plain(text)]))
-                emit_hub_event(PLUGIN_NAME, "context_analyzer.report_generated", {"umo": umo, "summary": text[:200]}, self.context)
+                emit_hub_event(
+                    PLUGIN_NAME,
+                    "context_analyzer.report_generated",
+                    {"umo": umo, "summary": text[:200]},
+                    self.context,
+                )
             except Exception as e:  # noqa: BLE001
                 logger.warning(f"发送日报到 {umo} 失败: {e}")
 
@@ -537,11 +823,20 @@ class ContextAnalyzerPlugin(Star):
                 # 日报：到达/越过 report_time 后一次性触发（防重复由 last_daily 保证）
                 if cur >= target and last_daily != today and targets:
                     last_daily = today
-                    await self._send_report(self._build_daily_report(self._plugin_events))
+                    await self._send_report(
+                        self._build_daily_report(self._plugin_events)
+                    )
                 # 周报：周一且当日已到 report_time 时随日报一并发送
-                if now.weekday() == 0 and cur >= target and last_weekly != today and targets:
+                if (
+                    now.weekday() == 0
+                    and cur >= target
+                    and last_weekly != today
+                    and targets
+                ):
                     last_weekly = today
-                    await self._send_report(self._build_weekly_report(self._plugin_events))
+                    await self._send_report(
+                        self._build_weekly_report(self._plugin_events)
+                    )
             except Exception as e:  # noqa: BLE001
                 logger.warning(f"日报/周报任务异常: {e}")
             await asyncio.sleep(30)
@@ -631,8 +926,8 @@ class ContextAnalyzerPlugin(Star):
                 continue
             seen: set[str] = set()
             for w in range(min_n, max_n + 1):
-                for i in range(0, n - w + 1):
-                    cand = chunk[i:i + w]
+                for i in range(n - w + 1):
+                    cand = chunk[i : i + w]
                     if cand not in seen:
                         seen.add(cand)
                         words.append(cand)
@@ -738,7 +1033,9 @@ class ContextAnalyzerPlugin(Star):
         """保存每日统计到独立文件（原子写；只保留最近 30 天）"""
         try:
             cutoff = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
-            self._daily_stats = {k: v for k, v in self._daily_stats.items() if k >= cutoff}
+            self._daily_stats = {
+                k: v for k, v in self._daily_stats.items() if k >= cutoff
+            }
             stats_file = os.path.join(self.data_dir, "daily_stats.json")
             os.makedirs(os.path.dirname(stats_file), exist_ok=True)
             tmp = stats_file + ".tmp"
@@ -751,7 +1048,9 @@ class ContextAnalyzerPlugin(Star):
     # ========== 会话自动摘要（间隔切分 + 阈值触发 + 防重复） ==========
 
     @staticmethod
-    def _split_sessions(messages: list[tuple], gap_seconds: int = SESSION_GAP_SECONDS) -> list[dict]:
+    def _split_sessions(
+        messages: list[tuple], gap_seconds: int = SESSION_GAP_SECONDS
+    ) -> list[dict]:
         """把 (timestamp, text) 消息列表按相邻间隔切分为会话列表。
 
         相邻消息间隔 > gap_seconds 视为新会话；超长间隔自动重置，防止全天候误判。
@@ -772,7 +1071,13 @@ class ContextAnalyzerPlugin(Star):
         """会话跟踪：相邻消息间隔 > 10 分钟重置为新会话；消息数 ≥ 阈值触发自动摘要（防重复）"""
         sess = self._active_sessions.get(umo)
         if sess is None or (ts - sess["last_ts"]) > SESSION_GAP_SECONDS:
-            sess = {"start_ts": ts, "last_ts": ts, "count": 0, "summarized": False, "msgs": []}
+            sess = {
+                "start_ts": ts,
+                "last_ts": ts,
+                "count": 0,
+                "summarized": False,
+                "msgs": [],
+            }
             self._active_sessions[umo] = sess
         else:
             sess["last_ts"] = max(sess["last_ts"], ts)
@@ -788,7 +1093,9 @@ class ContextAnalyzerPlugin(Star):
             except RuntimeError:
                 pass  # 无运行事件循环（如离线统计/测试环境），跳过异步推送
 
-    def _build_rule_summary(self, msgs: list[str], max_msg: int = 8, head_len: int = 30, top_words: int = 5) -> str:
+    def _build_rule_summary(
+        self, msgs: list[str], max_msg: int = 8, head_len: int = 30, top_words: int = 5
+    ) -> str:
         """无 LLM 时的规则抽取摘要：每条消息取前 30 字 + 高频话题词"""
         lines = []
         for m in msgs[:max_msg]:
@@ -809,8 +1116,7 @@ class ContextAnalyzerPlugin(Star):
         """会话摘要：有 LLM 用 LLM 总结，无 LLM 用规则抽取（前 30 字 + 高频词）"""
         prompt = (
             "请对以下群聊消息做一段简洁的中文摘要（100 字以内），"
-            "概括讨论的主题与结论：\n"
-            + "\n".join(f"- {m}" for m in msgs[-50:])
+            "概括讨论的主题与结论：\n" + "\n".join(f"- {m}" for m in msgs[-50:])
         )
         text = await self._llm_summarize(prompt)
         if text:
@@ -825,7 +1131,9 @@ class ContextAnalyzerPlugin(Star):
             summary = await self._summarize_session(sess.get("msgs") or [])
             if not summary:
                 return
-            start = datetime.fromtimestamp(sess.get("start_ts") or time.time()).strftime("%H:%M")
+            start = datetime.fromtimestamp(
+                sess.get("start_ts") or time.time()
+            ).strftime("%H:%M")
             count = sess.get("count", 0)
             text = (
                 f"📝 自动摘要（本群最近一场活跃会话 {count} 条消息，自 {start} 起）\n"
@@ -870,7 +1178,11 @@ class ContextAnalyzerPlugin(Star):
                     ts = float(obj.timestamp)
             except Exception:
                 pass
-            umo = str(event.unified_msg_origin) if getattr(event, "unified_msg_origin", None) else ""
+            umo = (
+                str(event.unified_msg_origin)
+                if getattr(event, "unified_msg_origin", None)
+                else ""
+            )
             date = datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
             # 每日统计（情绪分布 + 话题词频）
             stat = self._daily_stats.setdefault(
@@ -902,11 +1214,15 @@ class ContextAnalyzerPlugin(Star):
     # ========== 指令处理 ==========
 
     @filter.command("context", priority=200)
-    async def analyze_context(self, event: AstrMessageEvent) -> MessageEventResult | None:
+    async def analyze_context(
+        self, event: AstrMessageEvent
+    ) -> MessageEventResult | None:
         """分析当前会话上下文；子命令：export / daily / weekly / status / plugins / reset / log"""
         # 子命令分发：/context status|plugins|reset|log（管理类，v1.4.0 起统一收拢到 /context 下）
         text = event.message_str.strip()
-        sm = re.match(r"^[\\/／]?\s*context\s+(status|plugins|reset|log)\b", text, re.IGNORECASE)
+        sm = re.match(
+            r"^[\\/／]?\s*context\s+(status|plugins|reset|log)\b", text, re.IGNORECASE
+        )
         if sm:
             admin_sub = sm.group(1).lower()
             if admin_sub == "status":
@@ -969,16 +1285,20 @@ class ContextAnalyzerPlugin(Star):
             ]
             if role_counts["other"] > 0:
                 report.append(f"  🧩 其他消息: {role_counts['other']} 条")
-            report.extend([
-                "",
-                "📝 最近 5 条消息:",
-            ])
+            report.extend(
+                [
+                    "",
+                    "📝 最近 5 条消息:",
+                ]
+            )
             report.extend(recent_lines)
 
             # 检查是否有图片生成能力（尝试用 Pillow），并尊重 enable_charts 配置
             if self.config.get("enable_charts", True):
                 try:
-                    chart = self._generate_context_chart(role_counts, total_messages, total_tokens)
+                    chart = self._generate_context_chart(
+                        role_counts, total_messages, total_tokens
+                    )
                     if chart:
                         report.append("\n📈 详细图表已生成")
                         await event.send(MessageChain([Image.fromFileSystem(chart)]))
@@ -989,7 +1309,7 @@ class ContextAnalyzerPlugin(Star):
 
         except Exception as e:
             logger.error(f"分析上下文失败: {e}")
-            return self._send_text(event, f"❌ 分析上下文时出错: {str(e)}")
+            return self._send_text(event, f"❌ 分析上下文时出错: {e!s}")
 
     @staticmethod
     def _parse_date_arg(event, default: str | None = None) -> str:
@@ -1034,10 +1354,12 @@ class ContextAnalyzerPlugin(Star):
             return self._send_text(event, "\n".join(lines))
         except Exception as e:
             logger.error(f"情绪分析失败: {e}")
-            return self._send_text(event, f"❌ 情绪分析失败: {str(e)}")
+            return self._send_text(event, f"❌ 情绪分析失败: {e!s}")
 
     @filter.command("analyze_topics", priority=200)
-    async def analyze_topics(self, event: AstrMessageEvent) -> MessageEventResult | None:
+    async def analyze_topics(
+        self, event: AstrMessageEvent
+    ) -> MessageEventResult | None:
         """话题聚类：查看指定日期话题 Top5 与一句话摘要（管理员）
 
         用法: /analyze_topics [YYYY-MM-DD]（缺省为今天）；有 LLM 时自动生成一句话摘要
@@ -1060,17 +1382,21 @@ class ContextAnalyzerPlugin(Star):
                 lines.append(f"  {i}. {w} ({c} 次)")
             # 有 LLM 接口时生成话题一句话摘要；无 LLM 时直接用词频直出
             words = "、".join(w for w, _ in topics)
-            summary = await self._llm_summarize(f"请用一句不超过 30 字的话概括这些群聊话题: {words}")
+            summary = await self._llm_summarize(
+                f"请用一句不超过 30 字的话概括这些群聊话题: {words}"
+            )
             if summary:
                 self._topic_summaries[date_str] = summary
                 lines.append(f"📝 一句话摘要: {summary}")
             return self._send_text(event, "\n".join(lines))
         except Exception as e:
             logger.error(f"话题分析失败: {e}")
-            return self._send_text(event, f"❌ 话题分析失败: {str(e)}")
+            return self._send_text(event, f"❌ 话题分析失败: {e!s}")
 
     @filter.command("analyze_session", priority=200)
-    async def analyze_session(self, event: AstrMessageEvent) -> MessageEventResult | None:
+    async def analyze_session(
+        self, event: AstrMessageEvent
+    ) -> MessageEventResult | None:
         """会话自动摘要：查看当前群活跃会话状态或手动触发摘要（管理员）
 
         用法: /analyze_session         查看会话活跃度
@@ -1079,7 +1405,11 @@ class ContextAnalyzerPlugin(Star):
         if not self._is_admin(event):
             return self._send_text(event, self._deny())
         try:
-            umo = str(event.unified_msg_origin) if getattr(event, "unified_msg_origin", None) else ""
+            umo = (
+                str(event.unified_msg_origin)
+                if getattr(event, "unified_msg_origin", None)
+                else ""
+            )
             sess = self._active_sessions.get(umo)
             words = (event.message_str or "").split()
             if "summary" in words:
@@ -1107,10 +1437,12 @@ class ContextAnalyzerPlugin(Star):
             return self._send_text(event, "\n".join(lines))
         except Exception as e:
             logger.error(f"会话分析失败: {e}")
-            return self._send_text(event, f"❌ 会话分析失败: {str(e)}")
+            return self._send_text(event, f"❌ 会话分析失败: {e!s}")
 
     @filter.command("status", priority=200)
-    async def analyze_status(self, event: AstrMessageEvent) -> MessageEventResult | None:
+    async def analyze_status(
+        self, event: AstrMessageEvent
+    ) -> MessageEventResult | None:
         """分析系统状态（管理员）"""
         if not self._is_admin(event):
             return self._send_text(event, self._deny())
@@ -1126,7 +1458,7 @@ class ContextAnalyzerPlugin(Star):
                 res = {
                     "cpu": psutil.cpu_percent(interval=1),
                     "memory": psutil.virtual_memory(),
-                    "disk": psutil.disk_usage('/'),
+                    "disk": psutil.disk_usage("/"),
                 }
                 try:
                     res["connections"] = len(psutil.net_connections())
@@ -1181,7 +1513,9 @@ class ContextAnalyzerPlugin(Star):
             # 检查是否有 Pillow，生成图表
             if self.config.get("enable_charts", True):
                 try:
-                    chart = self._generate_status_chart(cpu_percent, memory.percent, disk.percent)
+                    chart = self._generate_status_chart(
+                        cpu_percent, memory.percent, disk.percent
+                    )
                     if chart:
                         report.append("\n📈 详细图表已生成")
                         await event.send(MessageChain([Image.fromFileSystem(chart)]))
@@ -1191,13 +1525,17 @@ class ContextAnalyzerPlugin(Star):
             return self._send_text(event, "\n".join(report))
 
         except ImportError:
-            return self._send_text(event, "❌ 系统状态分析需要 psutil 库，请安装: pip install psutil")
+            return self._send_text(
+                event, "❌ 系统状态分析需要 psutil 库，请安装: pip install psutil"
+            )
         except Exception as e:
             logger.error(f"分析系统状态失败: {e}")
-            return self._send_text(event, f"❌ 分析系统状态时出错: {str(e)}")
+            return self._send_text(event, f"❌ 分析系统状态时出错: {e!s}")
 
     @filter.command("plugins", priority=200)
-    async def analyze_plugins(self, event: AstrMessageEvent) -> MessageEventResult | None:
+    async def analyze_plugins(
+        self, event: AstrMessageEvent
+    ) -> MessageEventResult | None:
         """分析插件状态（管理员）"""
         if not self._is_admin(event):
             return self._send_text(event, self._deny())
@@ -1219,14 +1557,18 @@ class ContextAnalyzerPlugin(Star):
             changes = []
             for name, snapshot in current_snapshot.items():
                 if name not in self._plugin_snapshots:
-                    changes.append({"type": "new", "plugin": name, "version": snapshot["version"]})
+                    changes.append(
+                        {"type": "new", "plugin": name, "version": snapshot["version"]}
+                    )
                 elif self._plugin_snapshots[name]["version"] != snapshot["version"]:
-                    changes.append({
-                        "type": "updated",
-                        "plugin": name,
-                        "old_version": self._plugin_snapshots[name]["version"],
-                        "new_version": snapshot["version"],
-                    })
+                    changes.append(
+                        {
+                            "type": "updated",
+                            "plugin": name,
+                            "old_version": self._plugin_snapshots[name]["version"],
+                            "new_version": snapshot["version"],
+                        }
+                    )
 
             # 检查删除的插件
             for name in list(self._plugin_snapshots.keys()):
@@ -1240,12 +1582,18 @@ class ContextAnalyzerPlugin(Star):
             # 记录变更到事件日志
             for change in changes:
                 if change["type"] == "new":
-                    self._record_event("new", change["plugin"], {"version": change["version"]})
+                    self._record_event(
+                        "new", change["plugin"], {"version": change["version"]}
+                    )
                 elif change["type"] == "updated":
-                    self._record_event("updated", change["plugin"], {
-                        "old_version": change["old_version"],
-                        "new_version": change["new_version"],
-                    })
+                    self._record_event(
+                        "updated",
+                        change["plugin"],
+                        {
+                            "old_version": change["old_version"],
+                            "new_version": change["new_version"],
+                        },
+                    )
                 elif change["type"] == "deleted":
                     self._record_event("deleted", change["plugin"])
 
@@ -1266,9 +1614,13 @@ class ContextAnalyzerPlugin(Star):
                 report.append("🔄 插件变更:")
                 for change in changes:
                     if change["type"] == "new":
-                        report.append(f"  🆕 新增: {change['plugin']} v{change['version']}")
+                        report.append(
+                            f"  🆕 新增: {change['plugin']} v{change['version']}"
+                        )
                     elif change["type"] == "updated":
-                        report.append(f"  ⬆️ 更新: {change['plugin']} {change['old_version']} → {change['new_version']}")
+                        report.append(
+                            f"  ⬆️ 更新: {change['plugin']} {change['old_version']} → {change['new_version']}"
+                        )
                     elif change["type"] == "deleted":
                         report.append(f"  🗑️ 删除: {change['plugin']}")
 
@@ -1307,7 +1659,7 @@ class ContextAnalyzerPlugin(Star):
 
         except Exception as e:
             logger.error(f"分析插件状态失败: {e}")
-            return self._send_text(event, f"❌ 分析插件状态时出错: {str(e)}")
+            return self._send_text(event, f"❌ 分析插件状态时出错: {e!s}")
 
     async def reset_plugin(self, event: AstrMessageEvent) -> MessageEventResult | None:
         """重置插件（清空缓存和事件日志，管理员）。
@@ -1320,7 +1672,10 @@ class ContextAnalyzerPlugin(Star):
         try:
             text = event.message_str.strip()
             import re
-            m = re.match(r"^[\\/／]?\s*(?:context\s+)?reset(?:\s+(\S+))?$", text, re.IGNORECASE)
+
+            m = re.match(
+                r"^[\\/／]?\s*(?:context\s+)?reset(?:\s+(\S+))?$", text, re.IGNORECASE
+            )
             if not m:
                 return self._send_text(event, "❌ 用法: /context reset [plugin_name]")
 
@@ -1329,7 +1684,9 @@ class ContextAnalyzerPlugin(Star):
             if plugin_name:
                 # 重置指定插件
                 self._plugin_snapshots.pop(plugin_name, None)
-                self._plugin_events = [e for e in self._plugin_events if e.get("plugin") != plugin_name]
+                self._plugin_events = [
+                    e for e in self._plugin_events if e.get("plugin") != plugin_name
+                ]
                 self._save_events()
                 self._save_snapshots()
                 return self._send_text(event, f"✅ 已重置插件: {plugin_name}")
@@ -1344,7 +1701,7 @@ class ContextAnalyzerPlugin(Star):
 
         except Exception as e:
             logger.error(f"重置插件失败: {e}")
-            return self._send_text(event, f"❌ 重置插件时出错: {str(e)}")
+            return self._send_text(event, f"❌ 重置插件时出错: {e!s}")
 
     @filter.command("log", priority=200)
     async def show_log(self, event: AstrMessageEvent) -> MessageEventResult | None:
@@ -1354,7 +1711,10 @@ class ContextAnalyzerPlugin(Star):
         try:
             text = event.message_str.strip()
             import re
-            m = re.match(r"^[\\/／]?\s*(?:context\s+)?log(?:\s+(\S+))?$", text, re.IGNORECASE)
+
+            m = re.match(
+                r"^[\\/／]?\s*(?:context\s+)?log(?:\s+(\S+))?$", text, re.IGNORECASE
+            )
             if not m:
                 return self._send_text(event, "❌ 用法: /context log [plugin_name]")
 
@@ -1362,7 +1722,9 @@ class ContextAnalyzerPlugin(Star):
 
             if plugin_name:
                 # 过滤指定插件的日志
-                events = [e for e in self._plugin_events if e.get("plugin") == plugin_name]
+                events = [
+                    e for e in self._plugin_events if e.get("plugin") == plugin_name
+                ]
             else:
                 # 显示所有日志
                 events = self._plugin_events
@@ -1392,7 +1754,7 @@ class ContextAnalyzerPlugin(Star):
 
         except Exception as e:
             logger.error(f"显示日志失败: {e}")
-            return self._send_text(event, f"❌ 显示日志时出错: {str(e)}")
+            return self._send_text(event, f"❌ 显示日志时出错: {e!s}")
 
     # ========== 图表生成（可选 Pillow） ==========
 
@@ -1401,8 +1763,15 @@ class ContextAnalyzerPlugin(Star):
         """加载支持中文的字体，找不到时返回 None（使用 PIL 默认字体）"""
         try:
             from PIL import ImageFont
+
             # 常见 Windows 中文字体
-            for font_name in ["msyh.ttc", "msyh.ttf", "simhei.ttf", "simsun.ttc", "Deng.ttf"]:
+            for font_name in [
+                "msyh.ttc",
+                "msyh.ttf",
+                "simhei.ttf",
+                "simsun.ttc",
+                "Deng.ttf",
+            ]:
                 try:
                     return ImageFont.truetype(font_name, size)
                 except Exception:
@@ -1411,7 +1780,9 @@ class ContextAnalyzerPlugin(Star):
             pass
         return None
 
-    def _new_chart(self, title: str, width: int, height: int, filename: str) -> tuple | None:
+    def _new_chart(
+        self, title: str, width: int, height: int, filename: str
+    ) -> tuple | None:
         """图表公共骨架：创建白底图 + 标题，返回 (img, draw, font_title, font_label, path)；Pillow 不可用时返回 None"""
         try:
             from PIL import Image, ImageDraw
@@ -1420,15 +1791,23 @@ class ContextAnalyzerPlugin(Star):
         try:
             font_title = self._load_chart_font(20)
             font_label = self._load_chart_font(16)
-            img = Image.new('RGB', (width, height), color='white')
+            img = Image.new("RGB", (width, height), color="white")
             draw = ImageDraw.Draw(img)
-            draw.text((20, 20), title, fill='black', font=font_title)
-            return img, draw, font_title, font_label, os.path.join(self.data_dir, filename)
+            draw.text((20, 20), title, fill="black", font=font_title)
+            return (
+                img,
+                draw,
+                font_title,
+                font_label,
+                os.path.join(self.data_dir, filename),
+            )
         except Exception as e:
             logger.warning(f"创建图表失败: {e}")
             return None
 
-    def _generate_context_chart(self, role_counts: dict, total_messages: int, total_tokens: int) -> str | None:
+    def _generate_context_chart(
+        self, role_counts: dict, total_messages: int, total_tokens: int
+    ) -> str | None:
         """生成上下文分析图表（需要 Pillow）"""
         base = self._new_chart("会话上下文分析", 600, 400, "context_chart.png")
         if base is None:
@@ -1438,9 +1817,13 @@ class ContextAnalyzerPlugin(Star):
             img, draw, font_title, font_label, chart_path = base
 
             # 饼图数据
-            labels = ['用户消息', '助手回复', '系统消息']
-            values = [role_counts.get('user', 0), role_counts.get('assistant', 0), role_counts.get('system', 0)]
-            colors = ['#4CAF50', '#2196F3', '#FF9800']
+            labels = ["用户消息", "助手回复", "系统消息"]
+            values = [
+                role_counts.get("user", 0),
+                role_counts.get("assistant", 0),
+                role_counts.get("system", 0),
+            ]
+            colors = ["#4CAF50", "#2196F3", "#FF9800"]
 
             # 简单绘制柱状图
             bar_width = 80
@@ -1451,7 +1834,9 @@ class ContextAnalyzerPlugin(Star):
                 x = start_x + i * 120
                 bar_height = int((value / max_val) * 200) if max_val > 0 else 0
                 draw.rectangle([x, 250 - bar_height, x + bar_width, 250], fill=color)
-                draw.text((x, 260), f"{label}\n{value}条", fill='black', font=font_label)
+                draw.text(
+                    (x, 260), f"{label}\n{value}条", fill="black", font=font_label
+                )
 
             # 保存
             img.save(chart_path)
@@ -1461,7 +1846,9 @@ class ContextAnalyzerPlugin(Star):
             logger.warning(f"生成上下文图表失败: {e}")
             return None
 
-    def _generate_status_chart(self, cpu: float, memory: float, disk: float) -> str | None:
+    def _generate_status_chart(
+        self, cpu: float, memory: float, disk: float
+    ) -> str | None:
         """生成系统状态图表（需要 Pillow）"""
         base = self._new_chart("系统状态", 600, 200, "status_chart.png")
         if base is None:
@@ -1475,11 +1862,16 @@ class ContextAnalyzerPlugin(Star):
             for i, (label, value) in enumerate(metrics):
                 x = 100 + i * 160
                 # 背景圆
-                draw.ellipse([x, 60, x + 80, 140], outline='gray', width=3)
+                draw.ellipse([x, 60, x + 80, 140], outline="gray", width=3)
                 # 填充弧度
                 angle = int(value * 3.6)
-                draw.arc([x, 60, x + 80, 140], 0, angle, fill='green', width=3)
-                draw.text((x + 10, 150), f"{label}: {value:.1f}%", fill='black', font=font_label)
+                draw.arc([x, 60, x + 80, 140], 0, angle, fill="green", width=3)
+                draw.text(
+                    (x + 10, 150),
+                    f"{label}: {value:.1f}%",
+                    fill="black",
+                    font=font_label,
+                )
 
             img.save(chart_path)
             return chart_path
@@ -1504,17 +1896,35 @@ class ContextAnalyzerPlugin(Star):
             # 饼图
             center_x, center_y, radius = 300, 150, 80
             if active > 0:
-                draw.pieslice([center_x - radius, center_y - radius, center_x + radius, center_y + radius],
-                              0, int(active / len(stars) * 360), fill='green')
+                draw.pieslice(
+                    [
+                        center_x - radius,
+                        center_y - radius,
+                        center_x + radius,
+                        center_y + radius,
+                    ],
+                    0,
+                    int(active / len(stars) * 360),
+                    fill="green",
+                )
             if inactive > 0:
-                draw.pieslice([center_x - radius, center_y - radius, center_x + radius, center_y + radius],
-                              int(active / len(stars) * 360), 360, fill='red')
+                draw.pieslice(
+                    [
+                        center_x - radius,
+                        center_y - radius,
+                        center_x + radius,
+                        center_y + radius,
+                    ],
+                    int(active / len(stars) * 360),
+                    360,
+                    fill="red",
+                )
 
             # 图例
-            draw.rectangle([450, 100, 470, 120], fill='green')
-            draw.text((480, 100), f"已激活: {active}", fill='black', font=font_label)
-            draw.rectangle([450, 140, 470, 160], fill='red')
-            draw.text((480, 140), f"未激活: {inactive}", fill='black', font=font_label)
+            draw.rectangle([450, 100, 470, 120], fill="green")
+            draw.text((480, 100), f"已激活: {active}", fill="black", font=font_label)
+            draw.rectangle([450, 140, 470, 160], fill="red")
+            draw.text((480, 140), f"未激活: {inactive}", fill="black", font=font_label)
 
             chart_path = os.path.join(self.data_dir, "plugins_chart.png")
             img.save(chart_path)
@@ -1549,7 +1959,9 @@ class ContextAnalyzerPlugin(Star):
     async def on_plugin_loaded_event(self, metadata: StarMetadata) -> None:
         """插件加载完成时记录事件"""
         try:
-            self._record_event("loaded", metadata.name or "unknown", {"version": metadata.version})
+            self._record_event(
+                "loaded", metadata.name or "unknown", {"version": metadata.version}
+            )
         except Exception as e:
             logger.warning(f"记录插件加载事件失败: {e}")
 
@@ -1557,7 +1969,9 @@ class ContextAnalyzerPlugin(Star):
     async def on_plugin_unloaded_event(self, metadata: StarMetadata) -> None:
         """插件卸载完成时记录事件"""
         try:
-            self._record_event("unloaded", metadata.name or "unknown", {"version": metadata.version})
+            self._record_event(
+                "unloaded", metadata.name or "unknown", {"version": metadata.version}
+            )
         except Exception as e:
             logger.warning(f"记录插件卸载事件失败: {e}")
 
@@ -1572,10 +1986,14 @@ class ContextAnalyzerPlugin(Star):
     ) -> None:
         """插件处理消息异常时记录事件"""
         try:
-            self._record_event("error", plugin_name, {
-                "handler": handler_name,
-                "error": str(error)[:200],
-            })
+            self._record_event(
+                "error",
+                plugin_name,
+                {
+                    "handler": handler_name,
+                    "error": str(error)[:200],
+                },
+            )
         except Exception as e:
             logger.warning(f"记录插件错误事件失败: {e}")
 
@@ -1598,17 +2016,31 @@ class ContextAnalyzerPlugin(Star):
         return {
             "version": PLUGIN_VERSION,
             "status": "online",
-            "metrics": {"事件日志": len(self._plugin_events), "快照插件": len(self._plugin_snapshots), "统计天数": len(self._daily_stats)},
+            "metrics": {
+                "事件日志": len(self._plugin_events),
+                "快照插件": len(self._plugin_snapshots),
+                "统计天数": len(self._daily_stats),
+            },
             "actions": ["get_health_summary", "record_external_event"],
         }
 
     async def hub_action(self, action: str, params: dict | None = None) -> dict:
         p = params or {}
         if action == "get_health_summary":
-            return {"ok": True, "data": {"events_count": len(self._plugin_events), "recent_events": self._plugin_events[-15:], "daily_days": len(self._daily_stats)}}
+            return {
+                "ok": True,
+                "data": {
+                    "events_count": len(self._plugin_events),
+                    "recent_events": self._plugin_events[-15:],
+                    "daily_days": len(self._daily_stats),
+                },
+            }
         if action == "record_external_event":
             ev_type = str(p.get("event_type", "external"))[:60]
             plug = str(p.get("plugin", "external"))[:80]
             self._record_event(ev_type, plug, dict(p.get("details") or {}))
-            return {"ok": True, "data": {"recorded": ev_type, "total_events": len(self._plugin_events)}}
+            return {
+                "ok": True,
+                "data": {"recorded": ev_type, "total_events": len(self._plugin_events)},
+            }
         return {"ok": False, "error": f"不支持的动作：{action}"}

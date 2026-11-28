@@ -1,21 +1,20 @@
-# -*- coding: utf-8 -*-
 """context_analyzer 插件新增能力测试：情绪趋势分析 / 话题聚类 / 会话自动摘要"""
+
 import asyncio
+import os
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta
 
-import sys
-import os
-
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from astrbot_plugin_context_analyzer.main import (  # noqa: E402
-    ContextAnalyzerPlugin,
+from astrbot_plugin_context_analyzer.main import (
     NEGATIVE_WORDS,
     POSITIVE_WORDS,
     SESSION_GAP_SECONDS,
     SESSION_SUMMARY_THRESHOLD,
+    ContextAnalyzerPlugin,
 )
 
 
@@ -29,6 +28,7 @@ class FakeSession:
 
 class FakeEvent:
     """最小事件替身：支持 session、message_str、unified_msg_origin 与 send"""
+
     def __init__(self, message_str="", umo="default:GroupMessage:123"):
         self.session = FakeSession(umo)
         self.message_str = message_str
@@ -41,7 +41,6 @@ class FakeEvent:
 
     async def send(self, chain):
         self.sent.append(chain)
-        return None
 
 
 def make_plugin(admin_umos="default:GroupMessage:123"):
@@ -129,7 +128,9 @@ class TestTopics(unittest.TestCase):
 
     def test_stopwords_filtered(self):
         p = make_plugin()
-        words = p._filter_stopwords(["我们", "可以", "但是", "天气", "爬山", "今天", "为什么"])
+        words = p._filter_stopwords(
+            ["我们", "可以", "但是", "天气", "爬山", "今天", "为什么"]
+        )
         self.assertNotIn("我们", words)  # STOP_WORDS 精确过滤
         self.assertNotIn("可以", words)  # 双字均停用字
         self.assertNotIn("但是", words)
@@ -255,7 +256,13 @@ class TestMoodTrend(unittest.TestCase):
         now = datetime.now()
         for i in range(7):
             d = (now - timedelta(days=i)).strftime("%Y-%m-%d")
-            p._daily_stats[d] = {"msg_count": 10, "pos": 6, "neu": 2, "neg": 2, "words": {}}
+            p._daily_stats[d] = {
+                "msg_count": 10,
+                "pos": 6,
+                "neu": 2,
+                "neg": 2,
+                "words": {},
+            }
         text = p._build_mood_trend(7)
         lines = text.splitlines()
         self.assertEqual(len(lines), 7)
@@ -274,7 +281,13 @@ class TestMoodTrend(unittest.TestCase):
         p = make_plugin()
         now = datetime.now()
         d = now.strftime("%Y-%m-%d")
-        p._daily_stats[d] = {"msg_count": "bad", "pos": None, "neu": 0, "neg": 0, "words": {}}
+        p._daily_stats[d] = {
+            "msg_count": "bad",
+            "pos": None,
+            "neu": 0,
+            "neg": 0,
+            "words": {},
+        }
         text = p._build_mood_trend(1)
         self.assertIn("无数据", text)  # 脏数据防御性不崩溃
 
@@ -285,7 +298,13 @@ class TestDailyStatsPersistence(unittest.TestCase):
     def test_save_and_load(self):
         p = make_plugin()
         date = datetime.now().strftime("%Y-%m-%d")
-        p._daily_stats[date] = {"msg_count": 5, "pos": 3, "neu": 1, "neg": 1, "words": {"天气": 2}}
+        p._daily_stats[date] = {
+            "msg_count": 5,
+            "pos": 3,
+            "neu": 1,
+            "neg": 1,
+            "words": {"天气": 2},
+        }
         p._save_daily_stats()
         self.assertTrue(os.path.exists(os.path.join(p.data_dir, "daily_stats.json")))
         q = ContextAnalyzerPlugin(None, {"admin_umos": "default:GroupMessage:123"})
@@ -297,7 +316,9 @@ class TestDailyStatsPersistence(unittest.TestCase):
 
     def test_load_corrupted(self):
         p = make_plugin()
-        with open(os.path.join(p.data_dir, "daily_stats.json"), "w", encoding="utf-8") as f:
+        with open(
+            os.path.join(p.data_dir, "daily_stats.json"), "w", encoding="utf-8"
+        ) as f:
             f.write("{bad json")
         p._load_daily_stats()  # 损坏文件不崩溃
         self.assertEqual(p._daily_stats, {})
@@ -334,13 +355,24 @@ class TestDailyReportExtension(unittest.TestCase):
 
     def _events(self):
         base = datetime.now() - timedelta(days=1)
-        return [{"time": base.replace(hour=8).isoformat(), "type": "loaded", "plugin": "p1", "details": {}}]
+        return [
+            {
+                "time": base.replace(hour=8).isoformat(),
+                "type": "loaded",
+                "plugin": "p1",
+                "details": {},
+            }
+        ]
 
     def test_daily_report_includes_analysis(self):
         p = make_plugin()
         yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
         p._daily_stats[yesterday] = {
-            "msg_count": 10, "pos": 6, "neu": 2, "neg": 2, "words": {"天气": 5, "爬山": 3},
+            "msg_count": 10,
+            "pos": 6,
+            "neu": 2,
+            "neg": 2,
+            "words": {"天气": 5, "爬山": 3},
         }
         text = p._build_daily_report(self._events())
         self.assertIn("情绪分布", text)
@@ -356,7 +388,11 @@ class TestDailyReportExtension(unittest.TestCase):
         p = make_plugin()
         yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
         p._daily_stats[yesterday] = {
-            "msg_count": 10, "pos": 6, "neu": 2, "neg": 2, "words": {},
+            "msg_count": 10,
+            "pos": 6,
+            "neu": 2,
+            "neg": 2,
+            "words": {},
         }
         text = p._build_daily_report([])
         self.assertIn("没有记录", text)
@@ -380,7 +416,13 @@ class TestNewCommands(unittest.TestCase):
     def test_analyze_mood_ok(self):
         p = make_plugin()
         today = datetime.now().strftime("%Y-%m-%d")
-        p._daily_stats[today] = {"msg_count": 10, "pos": 6, "neu": 2, "neg": 2, "words": {}}
+        p._daily_stats[today] = {
+            "msg_count": 10,
+            "pos": 6,
+            "neu": 2,
+            "neg": 2,
+            "words": {},
+        }
         result = asyncio.run(p.analyze_mood(FakeEvent("/analyze_mood")))
         text = result[0].text
         self.assertIn("情绪趋势分析", text)
@@ -397,7 +439,13 @@ class TestNewCommands(unittest.TestCase):
     def test_analyze_mood_invalid_date_falls_back(self):
         p = make_plugin()
         today = datetime.now().strftime("%Y-%m-%d")
-        p._daily_stats[today] = {"msg_count": 10, "pos": 6, "neu": 2, "neg": 2, "words": {}}
+        p._daily_stats[today] = {
+            "msg_count": 10,
+            "pos": 6,
+            "neu": 2,
+            "neg": 2,
+            "words": {},
+        }
         result = asyncio.run(p.analyze_mood(FakeEvent("/analyze_mood 2026-99-99")))
         self.assertIn(today, result[0].text)
 
@@ -414,7 +462,13 @@ class TestNewCommands(unittest.TestCase):
     def test_analyze_topics_ok(self):
         p = make_plugin()
         today = datetime.now().strftime("%Y-%m-%d")
-        p._daily_stats[today] = {"msg_count": 5, "pos": 0, "neu": 0, "neg": 0, "words": {"天气": 4, "爬山": 3}}
+        p._daily_stats[today] = {
+            "msg_count": 5,
+            "pos": 0,
+            "neu": 0,
+            "neg": 0,
+            "words": {"天气": 4, "爬山": 3},
+        }
         result = asyncio.run(p.analyze_topics(FakeEvent("/analyze_topics")))
         text = result[0].text
         self.assertIn("话题聚类分析", text)
@@ -438,7 +492,9 @@ class TestNewCommands(unittest.TestCase):
         ts = 1700000000.0
         for i in range(5):
             p._track_session(umo, ts + i * 60, f"今天天气真不错，大家一起去爬山{i}")
-        result = asyncio.run(p.analyze_session(FakeEvent("/analyze_session summary", umo=umo)))
+        result = asyncio.run(
+            p.analyze_session(FakeEvent("/analyze_session summary", umo=umo))
+        )
         text = result[0].text
         self.assertIn("会话摘要", text)
         self.assertIn("消息要点", text)
